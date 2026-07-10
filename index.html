@@ -1,0 +1,973 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>霓虹深井 - 俯视角 RPG Demo</title>
+  <style>
+    :root {
+      --void: #070910;
+      --floor: #101722;
+      --floor-2: #172231;
+      --cyan: #41f4ff;
+      --magenta: #ff3fd0;
+      --amber: #ffc857;
+      --mint: #78ffb7;
+      --danger: #ff4d6d;
+      --text: #e9fbff;
+      --muted: #91a7b8;
+      --panel: rgba(7, 13, 22, 0.78);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      overscroll-behavior: none;
+      background: var(--void);
+      color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+    }
+
+    body {
+      display: grid;
+      place-items: center;
+    }
+
+    #gameWrap {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overscroll-behavior: none;
+      touch-action: none;
+      user-select: none;
+      background:
+        radial-gradient(circle at 22% 20%, rgba(65, 244, 255, 0.10), transparent 28%),
+        radial-gradient(circle at 78% 76%, rgba(255, 63, 208, 0.12), transparent 30%),
+        var(--void);
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      image-rendering: auto;
+      cursor: crosshair;
+      touch-action: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .hud {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      text-shadow: 0 1px 0 #000;
+    }
+
+    .panel {
+      border: 1px solid rgba(120, 255, 183, 0.22);
+      background: var(--panel);
+      box-shadow: 0 0 24px rgba(65, 244, 255, 0.08), inset 0 0 26px rgba(65, 244, 255, 0.04);
+      border-radius: 8px;
+      backdrop-filter: blur(8px);
+    }
+
+    .stats {
+      position: fixed;
+      left: 18px;
+      bottom: 18px;
+      width: min(390px, calc(100vw - 36px));
+      padding: 12px;
+    }
+
+    .topline {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 9px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .name {
+      color: var(--text);
+      font-weight: 800;
+      letter-spacing: 0;
+    }
+
+    .level {
+      color: var(--amber);
+      font-weight: 700;
+    }
+
+    .bar {
+      position: relative;
+      height: 14px;
+      margin: 8px 0;
+      overflow: hidden;
+      border: 1px solid rgba(233, 251, 255, 0.14);
+      background: rgba(255, 255, 255, 0.06);
+      border-radius: 999px;
+    }
+
+    .bar > span {
+      display: block;
+      height: 100%;
+      width: 50%;
+      border-radius: inherit;
+      box-shadow: 0 0 16px currentColor;
+      transition: width 0.18s ease-out;
+    }
+
+    .hp > span { background: linear-gradient(90deg, #ff315f, #ff7a59); color: #ff4567; }
+    .energy > span { background: linear-gradient(90deg, #1ee4ff, #78ffb7); color: #41f4ff; }
+    .xp > span { background: linear-gradient(90deg, #ffc857, #ff3fd0); color: #ffc857; }
+
+    .readout {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin-top: 10px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .readout strong {
+      display: block;
+      color: var(--text);
+      font-size: 15px;
+      line-height: 1.1;
+    }
+
+    .objective {
+      position: fixed;
+      top: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      width: min(560px, calc(100vw - 36px));
+      min-width: min(560px, 100%);
+      padding: 12px 16px;
+      font-size: 14px;
+      line-height: 1.4;
+      text-align: center;
+    }
+
+    .objective b {
+      color: var(--cyan);
+    }
+
+    .controls {
+      position: fixed;
+      top: 18px;
+      right: 18px;
+      width: min(310px, calc(100vw - 36px));
+      padding: 12px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.65;
+    }
+
+    .controls b {
+      color: var(--text);
+      font-weight: 700;
+    }
+
+    .testTools {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(233, 251, 255, 0.12);
+      pointer-events: auto;
+    }
+
+    .runTools {
+      margin-top: 10px;
+      padding-top: 10px;
+      border-top: 1px solid rgba(65, 244, 255, 0.18);
+      pointer-events: auto;
+    }
+
+    .runTools button {
+      width: 100%;
+      min-height: 32px;
+      padding: 7px 9px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.2;
+      background: rgba(255, 200, 87, 0.08);
+      border-color: rgba(255, 200, 87, 0.38);
+      box-shadow: none;
+    }
+
+    .testRow {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+      margin-top: 8px;
+    }
+
+    .testTools button,
+    .testTools input {
+      width: 100%;
+      min-height: 30px;
+      padding: 6px 8px;
+      border-radius: 6px;
+      font-size: 12px;
+      line-height: 1.2;
+    }
+
+    .testTools input {
+      border: 1px solid rgba(65, 244, 255, 0.45);
+      background: rgba(7, 13, 22, 0.84);
+      color: var(--text);
+      font: inherit;
+      text-align: center;
+      outline: none;
+    }
+
+    .toast {
+      position: absolute;
+      left: 50%;
+      top: 118px;
+      transform: translateX(-50%);
+      min-width: 280px;
+      max-width: min(620px, calc(100vw - 28px));
+      padding: 12px 16px;
+      text-align: center;
+      color: var(--text);
+      opacity: 0;
+      translate: 0 -10px;
+      transition: opacity 0.2s ease, translate 0.2s ease;
+      pointer-events: none;
+      border-color: rgba(255, 200, 87, 0.36);
+    }
+
+    .toast.show {
+      opacity: 1;
+      translate: 0 0;
+    }
+
+    .dialog {
+      position: absolute;
+      left: 50%;
+      bottom: 26px;
+      transform: translateX(-50%);
+      width: min(760px, calc(100vw - 32px));
+      padding: 16px 18px;
+      display: none;
+      pointer-events: none;
+    }
+
+    .dialog.show { display: block; }
+
+    .speaker {
+      color: var(--amber);
+      font-size: 13px;
+      font-weight: 800;
+      margin-bottom: 6px;
+    }
+
+    .dialogText {
+      font-size: 16px;
+      line-height: 1.5;
+    }
+
+    .endScreen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: rgba(2, 4, 8, 0.72);
+      backdrop-filter: blur(6px);
+    }
+
+    .endScreen.show { display: grid; }
+
+    .upgradeScreen {
+      position: absolute;
+      inset: 0;
+      display: none;
+      place-items: center;
+      background: rgba(2, 4, 8, 0.66);
+      backdrop-filter: blur(5px);
+      pointer-events: auto;
+    }
+
+    .upgradeScreen.show { display: grid; }
+
+    .upgradePanel {
+      width: min(860px, calc(100vw - 32px));
+      padding: 22px;
+    }
+
+    .upgradePanel h2 {
+      margin: 0 0 16px;
+      color: var(--cyan);
+      font-size: 24px;
+      text-align: center;
+    }
+
+    .upgradeChoices {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 14px;
+    }
+
+    .upgradeCard {
+      min-height: 156px;
+      padding: 16px;
+      border: 1px solid rgba(65, 244, 255, 0.34);
+      border-radius: 8px;
+      background: rgba(9, 18, 30, 0.92);
+      color: var(--text);
+      text-align: left;
+      cursor: pointer;
+      box-shadow: inset 0 0 24px rgba(65, 244, 255, 0.05);
+    }
+
+    .upgradeCard:hover {
+      border-color: var(--amber);
+      box-shadow: 0 0 22px rgba(255, 200, 87, 0.18), inset 0 0 24px rgba(255, 200, 87, 0.05);
+    }
+
+    .upgradeCard strong {
+      display: block;
+      margin-bottom: 10px;
+      color: var(--amber);
+      font-size: 18px;
+    }
+
+    .upgradeCard span {
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    .endCard {
+      width: min(520px, calc(100vw - 32px));
+      padding: 26px;
+      text-align: center;
+    }
+
+    .endCard h1 {
+      margin: 0 0 12px;
+      font-size: 34px;
+      line-height: 1.1;
+      color: var(--cyan);
+      letter-spacing: 0;
+    }
+
+    .summary {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
+      margin: 18px 0;
+      text-align: left;
+    }
+
+    .summary div {
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .summary strong {
+      display: block;
+      margin-top: 3px;
+      color: var(--text);
+      font-size: 18px;
+    }
+
+    button {
+      border: 1px solid rgba(65, 244, 255, 0.55);
+      border-radius: 8px;
+      background: rgba(65, 244, 255, 0.12);
+      color: var(--text);
+      padding: 10px 16px;
+      font: inherit;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: 0 0 18px rgba(65, 244, 255, 0.16);
+    }
+
+    button:focus-visible,
+    [tabindex]:focus-visible {
+      outline: 2px solid var(--amber);
+      outline-offset: 3px;
+    }
+
+    .appScreen {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: none;
+      overflow: auto;
+      background:
+        linear-gradient(90deg, rgba(65, 244, 255, 0.025) 1px, transparent 1px),
+        linear-gradient(rgba(65, 244, 255, 0.025) 1px, transparent 1px),
+        radial-gradient(circle at 18% 22%, rgba(65, 244, 255, 0.1), transparent 32%),
+        radial-gradient(circle at 82% 76%, rgba(255, 63, 208, 0.09), transparent 34%),
+        #070910;
+      background-size: 64px 64px, 64px 64px, auto, auto, auto;
+      animation: screenIn 0.28s ease-out both;
+    }
+
+    .appScreen.active { display: block; }
+
+    @keyframes screenIn {
+      from { opacity: 0; transform: scale(1.008); }
+      to { opacity: 1; transform: scale(1); }
+    }
+
+    .menuLayout {
+      min-height: 100%;
+      display: grid;
+      grid-template-columns: minmax(360px, 1.12fr) minmax(380px, 0.88fr);
+    }
+
+    .shaftHero {
+      position: relative;
+      min-height: 100vh;
+      overflow: hidden;
+      padding: clamp(34px, 5vw, 76px);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      border-right: 1px solid rgba(65, 244, 255, 0.16);
+      background: linear-gradient(115deg, rgba(4, 12, 20, 0.28), rgba(7, 9, 16, 0.9));
+    }
+
+    .shaftHero::before {
+      content: "";
+      position: absolute;
+      width: min(68vw, 760px);
+      aspect-ratio: 1;
+      left: 48%;
+      top: 52%;
+      transform: translate(-50%, -50%) perspective(760px) rotateX(68deg);
+      border-radius: 50%;
+      border: 2px solid rgba(65, 244, 255, 0.36);
+      background:
+        repeating-radial-gradient(circle, transparent 0 42px, rgba(65, 244, 255, 0.13) 43px 44px),
+        conic-gradient(from 25deg, transparent 0 12%, rgba(65, 244, 255, 0.1) 13% 14%, transparent 15% 49%, rgba(255, 63, 208, 0.12) 50% 51%, transparent 52%);
+      box-shadow: 0 0 100px rgba(65, 244, 255, 0.12), inset 0 0 80px rgba(0, 0, 0, 0.85);
+      animation: shaftPulse 7s ease-in-out infinite;
+    }
+
+    .shaftHero::after {
+      content: "";
+      position: absolute;
+      inset: -30% 8%;
+      background: linear-gradient(180deg, transparent 42%, rgba(65, 244, 255, 0.13) 49.5%, rgba(233, 251, 255, 0.55) 50%, rgba(65, 244, 255, 0.13) 50.5%, transparent 58%);
+      animation: shaftScan 5.5s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes shaftPulse {
+      0%, 100% { opacity: 0.7; filter: brightness(0.85); }
+      50% { opacity: 1; filter: brightness(1.15); }
+    }
+
+    @keyframes shaftScan {
+      from { transform: translateY(-30%); }
+      to { transform: translateY(30%); }
+    }
+
+    .brandBlock, .shaftTelemetry { position: relative; z-index: 2; }
+
+    .systemTag, .eyebrow {
+      font: 700 12px/1.2 Consolas, monospace;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--cyan);
+    }
+
+    .brandTitle {
+      margin: 18px 0 8px;
+      font-family: "Bahnschrift Condensed", "Microsoft YaHei", sans-serif;
+      font-size: clamp(58px, 9vw, 138px);
+      font-stretch: condensed;
+      line-height: 0.82;
+      letter-spacing: -0.045em;
+      text-transform: uppercase;
+      text-shadow: 0 0 34px rgba(65, 244, 255, 0.24);
+    }
+
+    .brandSub {
+      max-width: 560px;
+      color: var(--muted);
+      font-size: clamp(14px, 1.3vw, 18px);
+      letter-spacing: 0.08em;
+    }
+
+    .shaftTelemetry {
+      display: flex;
+      gap: 24px;
+      flex-wrap: wrap;
+      font: 700 12px/1.5 Consolas, monospace;
+      color: var(--muted);
+    }
+
+    .shaftTelemetry b { color: var(--mint); }
+
+    .menuConsole {
+      min-height: 100vh;
+      padding: clamp(34px, 6vw, 88px);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      background: rgba(6, 11, 19, 0.8);
+      backdrop-filter: blur(12px);
+    }
+
+    .menuConsole h2 {
+      margin: 10px 0 32px;
+      font: 600 clamp(25px, 3vw, 40px)/1.1 "Bahnschrift Condensed", "Microsoft YaHei", sans-serif;
+      letter-spacing: 0.04em;
+    }
+
+    .menuActions { display: grid; gap: 12px; }
+
+    .menuAction {
+      position: relative;
+      min-height: 76px;
+      padding: 15px 18px 15px 72px;
+      border: 1px solid rgba(65, 244, 255, 0.18);
+      border-radius: 4px;
+      background: rgba(10, 18, 29, 0.68);
+      text-align: left;
+      box-shadow: inset 3px 0 0 transparent;
+      transition: transform 0.18s ease, border-color 0.18s ease, background 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    .menuAction::before {
+      content: attr(data-key);
+      position: absolute;
+      left: 20px;
+      top: 50%;
+      transform: translateY(-50%);
+      color: var(--cyan);
+      font: 700 13px Consolas, monospace;
+    }
+
+    .menuAction:hover, .menuAction:focus-visible {
+      transform: translateX(-6px);
+      border-color: rgba(65, 244, 255, 0.72);
+      background: rgba(65, 244, 255, 0.08);
+      box-shadow: inset 3px 0 0 var(--cyan), 0 0 30px rgba(65, 244, 255, 0.1);
+    }
+
+    .menuAction strong, .menuAction span { display: block; }
+    .menuAction strong { font-size: 18px; color: var(--text); }
+    .menuAction span { margin-top: 5px; color: var(--muted); font: 12px Consolas, monospace; }
+    .menuAction.primary { border-color: rgba(120, 255, 183, 0.42); box-shadow: inset 3px 0 0 var(--mint); }
+    .menuAction.primary::before { color: var(--mint); }
+
+    .archivePage { min-height: 100%; padding: clamp(22px, 4vw, 58px); }
+    .archiveHeader { display: flex; align-items: end; justify-content: space-between; gap: 22px; margin-bottom: 28px; }
+    .archiveHeader h1 { margin: 8px 0 0; font: 600 clamp(34px, 5vw, 64px)/0.95 "Bahnschrift Condensed", "Microsoft YaHei", sans-serif; }
+    .backButton { min-width: 128px; background: rgba(7, 13, 22, 0.74); }
+
+    .statsGrid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(150px, 1fr));
+      gap: 12px;
+    }
+
+    .statTile {
+      min-height: 122px;
+      padding: 18px;
+      border: 1px solid rgba(65, 244, 255, 0.16);
+      background: rgba(10, 18, 29, 0.72);
+      border-radius: 4px;
+    }
+
+    .statTile span { color: var(--muted); font-size: 13px; }
+    .statTile strong { display: block; margin-top: 13px; color: var(--cyan); font: 700 clamp(25px, 3vw, 38px) Consolas, monospace; }
+    .statTile.record strong { color: var(--amber); }
+
+    .archiveSectionTitle { margin: 34px 0 14px; color: var(--amber); font: 700 13px Consolas, monospace; letter-spacing: 0.14em; }
+    .killBreakdown { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; }
+    .killBreakdown div { padding: 14px; border-left: 2px solid var(--cyan); background: rgba(255,255,255,0.035); }
+    .killBreakdown span, .killBreakdown strong { display: block; }
+    .killBreakdown span { color: var(--muted); font-size: 12px; }
+    .killBreakdown strong { margin-top: 8px; font: 700 22px Consolas, monospace; }
+
+    .dangerZone { margin-top: 42px; padding-top: 18px; border-top: 1px solid rgba(255, 77, 109, 0.2); }
+    .dangerButton { border-color: rgba(255, 77, 109, 0.4); background: rgba(255, 77, 109, 0.06); color: #ff9aad; box-shadow: none; }
+
+    .codexLayout { display: grid; grid-template-columns: minmax(300px, 0.92fr) minmax(330px, 1.08fr); gap: 18px; min-height: min(690px, calc(100vh - 170px)); }
+    .codexGrid { align-content: start; display: grid; grid-template-columns: repeat(2, minmax(150px, 1fr)); gap: 10px; }
+    .codexCard {
+      min-height: 146px;
+      padding: 14px;
+      border: 1px solid rgba(65, 244, 255, 0.16);
+      border-radius: 4px;
+      background: rgba(10, 18, 29, 0.76);
+      color: var(--text);
+      text-align: left;
+      box-shadow: none;
+    }
+    .codexCard:hover, .codexCard.selected { border-color: var(--cyan); background: rgba(65, 244, 255, 0.08); }
+    .codexCard.locked { border-color: rgba(145, 167, 184, 0.12); color: #536171; filter: saturate(0.25); }
+    .codexCard canvas {
+      width: min(132px, 100%);
+      aspect-ratio: 1 / 1;
+      height: auto;
+      display: block;
+      margin: 0 auto 10px;
+    }
+    .chipSilhouette { height: 76px; display: grid; place-items: center; margin-bottom: 10px; }
+    .chipSilhouette::before { content: ""; width: 50px; height: 38px; border: 3px solid currentColor; background: #05070b; box-shadow: 0 0 0 7px rgba(83, 97, 113, 0.08); }
+    .codexIndex { color: var(--muted); font: 11px Consolas, monospace; }
+    .codexName { display: block; margin-top: 4px; font-size: 15px; }
+    .codexDetail { position: sticky; top: 0; align-self: start; min-height: 470px; padding: clamp(22px, 4vw, 42px); border: 1px solid rgba(65, 244, 255, 0.2); border-radius: 4px; background: rgba(7, 13, 22, 0.88); }
+    .detailVisual { height: 180px; display: grid; place-items: center; margin-bottom: 28px; border-bottom: 1px solid rgba(65, 244, 255, 0.12); }
+    .detailVisual canvas { width: min(280px, 100%); height: 170px; }
+    .codexDetail h2 { margin: 8px 0 12px; font: 600 clamp(30px, 4vw, 48px)/1 "Bahnschrift Condensed", "Microsoft YaHei", sans-serif; }
+    .detailCopy { color: var(--muted); line-height: 1.7; }
+    .detailFacts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-top: 22px; }
+    .detailFacts div { padding: 12px; background: rgba(255,255,255,0.04); color: var(--muted); font-size: 12px; }
+    .detailFacts strong { display: block; margin-top: 4px; color: var(--text); font-size: 15px; }
+
+    .confirmOverlay { position: absolute; inset: 0; z-index: 70; display: none; place-items: center; padding: 20px; background: rgba(2,4,8,0.82); backdrop-filter: blur(8px); }
+    .confirmOverlay.show { display: grid; }
+    .confirmCard { width: min(440px, 100%); padding: 26px; border: 1px solid rgba(255,77,109,0.45); background: #0a101a; text-align: center; }
+    .confirmCard h2 { margin-top: 0; color: var(--danger); }
+    .confirmActions, .resultActions { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; }
+    .confirmActions .secondary { background: rgba(255,255,255,0.04); border-color: rgba(233,251,255,0.2); box-shadow: none; }
+
+    .endScreen { z-index: 50; }
+    .endCard { width: min(640px, calc(100vw - 32px)); }
+    .resultActions button { min-width: 170px; }
+    .resultActions .secondary { background: rgba(255,255,255,0.04); border-color: rgba(233,251,255,0.2); box-shadow: none; }
+
+    @media (max-width: 820px) {
+      .hud {
+        inset: 10px;
+      }
+      .stats {
+        left: 10px;
+        bottom: 10px;
+        width: calc(100vw - 20px);
+      }
+      .objective {
+        top: 10px;
+        width: calc(100vw - 20px);
+      }
+      .controls {
+        display: none;
+      }
+      .toast { top: 190px; }
+      .upgradeChoices { grid-template-columns: 1fr; }
+      .menuLayout { grid-template-columns: 1fr; }
+      .shaftHero { min-height: 47vh; padding: 28px 24px; border-right: 0; border-bottom: 1px solid rgba(65,244,255,0.16); }
+      .shaftHero::before { width: 520px; }
+      .menuConsole { min-height: 53vh; padding: 28px 20px 40px; }
+      .brandTitle { font-size: clamp(56px, 18vw, 92px); }
+      .statsGrid { grid-template-columns: repeat(2, 1fr); }
+      .killBreakdown { grid-template-columns: repeat(2, 1fr); }
+      .codexLayout { grid-template-columns: 1fr; }
+      .codexDetail { position: static; min-height: 0; }
+      .archiveHeader { align-items: start; }
+      .archiveHeader h1 { font-size: 38px; }
+      .backButton { min-width: 96px; }
+    }
+
+    @media (max-width: 480px) {
+      .codexGrid { grid-template-columns: 1fr; }
+      .statsGrid { grid-template-columns: 1fr 1fr; }
+      .statTile { min-height: 104px; padding: 14px; }
+      .archivePage { padding: 18px 14px 34px; }
+      .detailFacts { grid-template-columns: 1fr; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+    }
+
+    /* 教学清单 UI */
+    .tutorialChecklist {
+      position: fixed; top: 16px; left: 50%; transform: translateX(-50%);
+      z-index: 50; padding: 10px 20px; border-radius: 10px;
+      background: rgba(16, 23, 34, 0.88); border: 1px solid rgba(65, 244, 255, 0.25);
+      backdrop-filter: blur(8px); pointer-events: none;
+    }
+    .checklistItems { display: flex; gap: 14px; align-items: center; }
+    .checklistItem {
+      font-size: 13px; color: rgba(255,255,255,0.4); font-weight: 600;
+      padding: 4px 10px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.08);
+      transition: all 0.25s ease; white-space: nowrap;
+    }
+    .checklistItem::before { content: '\2610  '; }
+    .checklistItem.done {
+      color: #78ffb7; border-color: rgba(120, 255, 183, 0.4);
+      background: rgba(120, 255, 183, 0.08);
+    }
+    .checklistItem.done::before { content: '\2611  '; }
+    .checklistItem kbd {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      padding: 1px 5px; margin-left: 4px; border-radius: 3px;
+      background: rgba(65, 244, 255, 0.12); color: #41f4ff;
+      border: 1px solid rgba(65, 244, 255, 0.25); font-family: inherit;
+    }
+    .checklistDesc {
+      font-size: 12px; color: rgba(255,255,255,0.5); margin-top: 6px;
+      text-align: center; line-height: 1.4;
+    }
+  </style>
+</head>
+<body>
+  <div id="gameWrap">
+    <canvas id="game" width="1280" height="720"></canvas>
+
+    <section class="appScreen active" id="menuScreen" aria-labelledby="gameTitle">
+      <div class="menuLayout">
+        <div class="shaftHero" aria-hidden="true">
+          <div class="brandBlock">
+            <div class="systemTag">DEEPWELL CONTROL / LINK STABLE</div>
+            <h1 class="brandTitle" id="gameTitle">霓虹<br>深井</h1>
+            <div class="brandSub">在失控防火墙的视野之外下潜。回收核心，重写你的生存协议。</div>
+          </div>
+          <div class="shaftTelemetry">
+            <span>井深 <b>4,820M</b></span>
+            <span>信号 <b>稳定</b></span>
+            <span>协议 <b>ROGUE-LITE</b></span>
+          </div>
+        </div>
+        <nav class="menuConsole" aria-label="主菜单">
+          <div class="eyebrow">接入节点</div>
+          <h2>选择终端指令</h2>
+          <div class="menuActions">
+            <button class="menuAction primary" id="startGame" data-key="01" type="button">
+              <strong>开始游戏</strong><span>建立新的深井连接</span>
+            </button>
+            <button class="menuAction" id="startTutorial" data-key="02" type="button">
+              <strong>教学训练</strong><span>学习基础操作与战斗技巧</span>
+            </button>
+            <button class="menuAction" id="openStats" data-key="03" type="button">
+              <strong>数据统计</strong><span id="menuRunSummary">尚无行动记录</span>
+            </button>
+            <button class="menuAction" id="openMonsters" data-key="04" type="button">
+              <strong>怪物图鉴</strong><span id="monsterProgress">0 / 6 数据已回收</span>
+            </button>
+            <button class="menuAction" id="openUpgrades" data-key="05" type="button">
+              <strong>升级图鉴</strong><span id="upgradeProgress">0 / 22 协议已解析</span>
+            </button>
+          </div>
+        </nav>
+      </div>
+    </section>
+
+    <section class="appScreen" id="statsScreen" aria-labelledby="statsTitle">
+      <div class="archivePage">
+        <header class="archiveHeader">
+          <div><div class="eyebrow">ARCHIVE / RUN DATA</div><h1 id="statsTitle">数据统计</h1></div>
+          <button class="backButton" data-back-menu type="button">返回主菜单</button>
+        </header>
+        <div class="statsGrid" id="statsGrid"></div>
+        <h2 class="archiveSectionTitle">敌对单位清除记录</h2>
+        <div class="killBreakdown" id="killBreakdown"></div>
+        <div class="dangerZone">
+          <button class="dangerButton" id="requestProfileReset" type="button">清除本地档案</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="appScreen" id="monstersScreen" aria-labelledby="monstersTitle">
+      <div class="archivePage">
+        <header class="archiveHeader">
+          <div><div class="eyebrow">ARCHIVE / HOSTILE SIGNALS</div><h1 id="monstersTitle">怪物图鉴</h1></div>
+          <button class="backButton" data-back-menu type="button">返回主菜单</button>
+        </header>
+        <div class="codexLayout">
+          <div class="codexGrid" id="monsterGrid" aria-label="怪物列表"></div>
+          <article class="codexDetail" id="monsterDetail" aria-live="polite"></article>
+        </div>
+      </div>
+    </section>
+
+    <section class="appScreen" id="upgradesScreen" aria-labelledby="upgradesTitle">
+      <div class="archivePage">
+        <header class="archiveHeader">
+          <div><div class="eyebrow">ARCHIVE / INSTALLED PROTOCOLS</div><h1 id="upgradesTitle">升级图鉴</h1></div>
+          <button class="backButton" data-back-menu type="button">返回主菜单</button>
+        </header>
+        <div class="codexLayout">
+          <div class="codexGrid" id="upgradeGrid" aria-label="升级列表"></div>
+          <article class="codexDetail" id="upgradeDetail" aria-live="polite"></article>
+        </div>
+      </div>
+    </section>
+
+    <div class="hud" style="display: none">
+      <div class="panel stats">
+        <div class="topline">
+          <span class="name">数据猎人</span>
+          <span class="level" id="levelText">Lv.1</span>
+        </div>
+        <div class="bar hp"><span id="hpBar"></span></div>
+        <div class="bar energy"><span id="energyBar"></span></div>
+        <div class="bar xp"><span id="xpBar"></span></div>
+        <div class="readout">
+          <div>生命<strong id="hpText">100 / 100</strong></div>
+          <div>能量<strong id="energyText">100 / 100</strong></div>
+          <div>攻击<strong id="atkText">10</strong></div>
+          <div>金币<strong id="goldText">0</strong></div>
+          <div>EMP<strong id="empText">就绪</strong></div>
+        </div>
+      </div>
+
+      <div class="panel objective" id="objective">
+        <b>任务</b> 读取入口终端，取得核心芯片，然后返回电梯。
+      </div>
+
+      <div class="panel controls">
+        <b>WASD / 方向键</b> 移动<br>
+        <b>左键</b> 脉冲枪，消耗 10 能量<br>
+        <b>空格</b> 短按能量刀，长按蓄力射击<br>
+        <b>E</b> EMP，消耗 25 能量<br>
+        <b>Shift</b> 闪避，消耗 10 能量<br>
+        <b>F</b> 互动，<b>Esc</b> 暂停<br>
+        <b>&#25932;&#20154;&#28165;&#29702;</b> <span id="enemyProgress">0/0</span>
+        <div class="runTools">
+          <button id="returnMenu" type="button">&#36820;&#22238;&#20027;&#33756;&#21333;&#65288;&#20445;&#30041;&#24403;&#21069;&#36827;&#24230;&#65289;</button>
+        </div>
+        <div class="testTools">
+          <b>测试工具</b>
+          <div class="testRow">
+            <button id="debugPrevLevel" type="button">上一关</button>
+            <button id="debugNextLevel" type="button">下一关</button>
+          </div>
+          <div class="testRow">
+            <input id="debugPlayerLevel" type="number" min="1" max="10" value="1" aria-label="玩家等级">
+            <button id="debugApplyLevel" type="button">设定等级</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel toast" id="toast"></div>
+
+    <div class="panel dialog" id="dialog">
+      <div class="speaker" id="speaker">终端</div>
+      <div class="dialogText" id="dialogText"></div>
+    </div>
+
+    <div class="upgradeScreen" id="upgradeScreen">
+      <div class="panel upgradePanel">
+        <h2 id="upgradeTitle">选择升级</h2>
+        <div class="upgradeChoices" id="upgradeChoices"></div>
+      </div>
+    </div>
+
+    <div class="endScreen" id="endScreen">
+      <div class="panel endCard">
+        <h1 id="endTitle">撤离完成</h1>
+        <p id="endCopy">核心芯片已回收，深井入口重新锁定。</p>
+        <div class="summary">
+          <div>等级<strong id="sumLevel">1</strong></div>
+          <div>总经验<strong id="sumXp">0</strong></div>
+          <div>击败敌人<strong id="sumKills">0</strong></div>
+          <div>开启宝箱<strong id="sumChests">0</strong></div>
+          <div>用时<strong id="sumTime">00:00</strong></div>
+          <div>金币<strong id="sumGold">0</strong></div>
+          <div>核心芯片<strong id="sumCore">未取得</strong></div>
+          <div>通过关卡<strong id="sumCleared">0 / 8</strong></div>
+        </div>
+        <div class="resultActions">
+          <button id="restart" type="button">再来一局</button>
+          <button id="resultMenu" class="secondary" type="button">返回主菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="confirmOverlay" id="confirmReset" role="dialog" aria-modal="true" aria-labelledby="confirmResetTitle">
+      <div class="confirmCard">
+        <div class="eyebrow">IRREVERSIBLE COMMAND</div>
+        <h2 id="confirmResetTitle">清除全部本地档案？</h2>
+        <p>累计统计、怪物图鉴与升级图鉴将全部归零。此操作无法撤销。</p>
+        <div class="confirmActions">
+          <button id="cancelProfileReset" type="button">取消</button>
+          <button class="dangerButton" id="confirmProfileReset" type="button">确认清除</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+    <div class="confirmOverlay" id="resumePrompt" role="dialog" aria-modal="true" aria-labelledby="resumePromptTitle">
+      <div class="confirmCard">
+        <div class="eyebrow">ACTIVE LINK DETECTED</div>
+        <h2 id="resumePromptTitle">&#26816;&#27979;&#21040;&#36827;&#34892;&#20013;&#36830;&#25509;</h2>
+        <p id="resumePromptCopy">&#24403;&#21069;&#21333;&#23616;&#36824;&#26410;&#32467;&#26463;&#12290;&#32487;&#32493;&#23558;&#22238;&#21040;&#31163;&#24320;&#20027;&#33756;&#21333;&#21069;&#30340;&#36827;&#24230;&#65307;&#37325;&#26032;&#24320;&#22987;&#20250;&#25918;&#24323;&#36825;&#23616;&#12290;</p>
+        <div class="confirmActions">
+          <button id="continueRun" type="button">&#32487;&#32493;&#28216;&#25103;</button>
+          <button class="secondary" id="restartRun" type="button">&#37325;&#26032;&#24320;&#22987;</button>
+          <button class="secondary" id="cancelResumePrompt" type="button">&#21462;&#28040;</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 首次引导弹窗：未完成教学时点击开始游戏 -->
+    <div class="confirmOverlay" id="tutorialPrompt" role="dialog" aria-modal="true" aria-labelledby="tutorialPromptTitle">
+      <div class="confirmCard">
+        <div class="eyebrow">TRAINING RECOMMENDED</div>
+        <h2 id="tutorialPromptTitle">建议先完成教学训练</h2>
+        <p>教学训练将教你移动、攻击、闪避、EMP 和暗杀等核心操作，约 2 分钟即可完成。你也可以直接开始游戏。</p>
+        <div class="confirmActions">
+          <button id="goToTutorial" type="button">进入教学</button>
+          <button class="secondary" id="skipTutorial" type="button">直接开始</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 教学完成界面 -->
+    <div class="endScreen" id="tutorialCompleteScreen">
+      <div class="panel endCard">
+        <h1>训练完成</h1>
+        <p>你已掌握深井行动所需的基础技能。准备好开始真正的挑战了吗？</p>
+        <div class="resultActions">
+          <button id="tutorialToGame" type="button">开始游戏</button>
+          <button id="tutorialToMenu" class="secondary" type="button">返回菜单</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 教学清单 UI（Phase 1 时显示在画面上方） -->
+    <div class="panel tutorialChecklist" id="tutorialChecklist" style="display:none">
+      <div class="checklistItems" id="checklistPhase1">
+        <span class="checklistItem" data-item="move">移动<kbd>WASD</kbd></span>
+        <span class="checklistItem" data-item="melee">近战<kbd>空格短按</kbd></span>
+        <span class="checklistItem" data-item="shoot">射击<kbd>左键</kbd></span>
+        <span class="checklistItem" data-item="charged">蓄力<kbd>空格长按</kbd></span>
+      </div>
+      <div class="checklistItems" id="checklistPhase2" style="display:none">
+        <span class="checklistItem" data-item="stealth">暗杀命中</span>
+      </div>
+      <div class="checklistDesc" id="checklistDesc" style="display:none"></div>
+    </div>
+
+
+  <!-- ============================================================ -->
+  <!-- 模块化脚本加载（顺序敏感：core → config → ... → main）         -->
+  <!-- 保留 file:// 直接打开能力，无需构建步骤                         -->
+  <!-- ============================================================ -->
+  <script src="js/core.js"></script>
+  <script src="js/config.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/state.js"></script>
+  <script src="js/level.js"></script>
+  <script src="js/combat.js"></script>
+  <script src="js/enemy.js"></script>
+  <script src="js/projectile.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/ui.js"></script>
+  <script src="js/main.js"></script>
+</body>
+</html>

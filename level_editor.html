@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>霓虹深井关卡编辑器</title>
+  <style>
+    :root {
+      --bg: #080b12;
+      --panel: #101722;
+      --panel-2: #151f2d;
+      --line: #26364a;
+      --text: #e9fbff;
+      --muted: #8fa7b7;
+      --cyan: #41f4ff;
+      --mint: #78ffb7;
+      --magenta: #ff3fd0;
+      --red: #ff4d6d;
+      --amber: #ffc857;
+      --violet: #b867ff;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", "Microsoft YaHei", Arial, sans-serif;
+    }
+
+    body {
+      display: grid;
+      grid-template-columns: 260px 1fr 340px;
+      grid-template-rows: 58px 1fr;
+      grid-template-areas:
+        "top top top"
+        "tools board inspector";
+    }
+
+    header {
+      grid-area: top;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding: 0 16px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(90deg, #0d1420, #111827);
+    }
+
+    header h1 {
+      margin: 0;
+      font-size: 18px;
+      letter-spacing: 0;
+    }
+
+    header span {
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .panel {
+      background: var(--panel);
+      border-right: 1px solid var(--line);
+      min-height: 0;
+      overflow: auto;
+    }
+
+    .tools {
+      grid-area: tools;
+      padding: 14px;
+    }
+
+    .inspector {
+      grid-area: inspector;
+      border-right: 0;
+      border-left: 1px solid var(--line);
+      padding: 14px;
+    }
+
+    .board {
+      grid-area: board;
+      position: relative;
+      min-width: 0;
+      min-height: 0;
+      background:
+        radial-gradient(circle at 12% 18%, rgba(65,244,255,0.08), transparent 30%),
+        radial-gradient(circle at 88% 82%, rgba(255,63,208,0.08), transparent 28%),
+        #060910;
+    }
+
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+      cursor: crosshair;
+    }
+
+    .section {
+      margin-bottom: 18px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid rgba(143,167,183,0.16);
+    }
+
+    .section h2 {
+      margin: 0 0 10px;
+      color: var(--cyan);
+      font-size: 13px;
+      font-weight: 800;
+    }
+
+    label {
+      display: grid;
+      gap: 5px;
+      margin: 9px 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    input, select, textarea, button {
+      font: inherit;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #0b111b;
+      color: var(--text);
+      border-radius: 6px;
+      padding: 8px 9px;
+      outline: none;
+    }
+
+    textarea {
+      min-height: 170px;
+      resize: vertical;
+      font-family: Consolas, "Microsoft YaHei", monospace;
+      font-size: 12px;
+      line-height: 1.45;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--cyan);
+      box-shadow: 0 0 0 2px rgba(65,244,255,0.14);
+    }
+
+    .grid2 {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .tool-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    button {
+      border: 1px solid var(--line);
+      background: var(--panel-2);
+      color: var(--text);
+      border-radius: 6px;
+      padding: 9px 10px;
+      cursor: pointer;
+    }
+
+    button:hover {
+      border-color: var(--cyan);
+    }
+
+    button.active {
+      border-color: var(--cyan);
+      background: rgba(65,244,255,0.14);
+      color: white;
+    }
+
+    button.primary {
+      border-color: rgba(120,255,183,0.48);
+      background: rgba(120,255,183,0.12);
+    }
+
+    button.danger {
+      border-color: rgba(255,77,109,0.5);
+      background: rgba(255,77,109,0.12);
+    }
+
+    .status {
+      position: absolute;
+      left: 12px;
+      bottom: 12px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      padding: 8px 10px;
+      border: 1px solid rgba(65,244,255,0.24);
+      background: rgba(8,11,18,0.78);
+      border-radius: 8px;
+      color: var(--muted);
+      font-size: 12px;
+      pointer-events: none;
+    }
+
+    .list {
+      display: grid;
+      gap: 6px;
+      max-height: 190px;
+      overflow: auto;
+    }
+
+    .item {
+      display: flex;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 7px 8px;
+      border: 1px solid rgba(143,167,183,0.15);
+      border-radius: 6px;
+      background: #0b111b;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .item strong { color: var(--text); }
+
+    .hint {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>霓虹深井关卡编辑器</h1>
+      <span>绘制墙体，放置敌人、Boss、宝箱、商店、出生点和核心芯片</span>
+    </div>
+    <span id="fileState">未保存</span>
+  </header>
+
+  <aside class="panel tools">
+    <div class="section">
+      <h2>关卡参数</h2>
+      <label>名称<input id="levelName" value="自定义关卡"></label>
+      <div class="grid2">
+        <label>宽度<input id="levelW" type="number" value="2400" min="800"></label>
+        <label>高度<input id="levelH" type="number" value="1600" min="600"></label>
+      </div>
+      <div class="grid2">
+        <label>类型
+          <select id="levelKind">
+            <option value="combat">combat</option>
+            <option value="tutorial">tutorial</option>
+            <option value="shop">shop</option>
+          </select>
+        </label>
+        <label>战斗阶段<input id="combatStage" type="number" value="2" min="1" max="9"></label>
+      </div>
+    </div>
+
+    <div class="section">
+      <h2>工具</h2>
+      <div class="tool-grid" id="toolGrid">
+        <button data-tool="select" class="active">选择</button>
+        <button data-tool="wall">墙体</button>
+        <button data-tool="spawn">出生点</button>
+        <button data-tool="terminal">终端</button>
+        <button data-tool="core">核心</button>
+        <button data-tool="shop">商店</button>
+        <button data-tool="chest">宝箱</button>
+        <button data-tool="enemy">敌人</button>
+      </div>
+      <p class="hint">墙体：左键拖拽绘制。对象：左键点击放置。选择：左键选中，Delete 删除。滚轮缩放，按住鼠标滚轮拖动画布。</p>
+    </div>
+
+    <div class="section" id="placementOptions">
+      <h2>放置选项</h2>
+      <label>敌人类型
+        <select id="enemyType">
+          <option value="drone">drone 巡逻无人机</option>
+          <option value="brute">brute 近战改造体</option>
+          <option value="shield">shield 护盾敌人</option>
+          <option value="turret">turret 炮塔</option>
+          <option value="boss">boss 防火墙守卫</option>
+          <option value="bossB">bossB 棱镜守卫</option>
+        </select>
+      </label>
+      <label>宝箱类型
+        <select id="chestTier">
+          <option value="green">green 绿色</option>
+          <option value="blue">blue 蓝色</option>
+          <option value="purple">purple 紫色</option>
+          <option value="gold">gold 金色</option>
+        </select>
+      </label>
+      <label><input id="snapGrid" type="checkbox" checked> 网格吸附</label>
+    </div>
+
+    <div class="section">
+      <h2>视图</h2>
+      <div class="grid2">
+        <button id="fitView">适配画面</button>
+        <button id="clearAll" class="danger">清空</button>
+      </div>
+    </div>
+  </aside>
+
+  <main class="board">
+    <canvas id="canvas"></canvas>
+    <div class="status">
+      <span id="cursor">x: 0 y: 0</span>
+      <span id="zoom">100%</span>
+      <span id="count">0 对象</span>
+    </div>
+  </main>
+
+  <aside class="panel inspector">
+    <div class="section">
+      <h2>选中对象</h2>
+      <div id="selectedPanel" class="hint">未选中对象</div>
+    </div>
+
+    <div class="section">
+      <h2>对象列表</h2>
+      <div id="objectList" class="list"></div>
+    </div>
+
+    <div class="section">
+      <h2>导入 / 导出</h2>
+      <div class="grid2">
+        <button id="exportJson" class="primary">导出 JSON</button>
+        <button id="copySnippet">复制代码片段</button>
+      </div>
+      <label>导出的关卡数据<textarea id="output" spellcheck="false"></textarea></label>
+      <div class="grid2">
+        <button id="downloadJson" class="primary">下载文件</button>
+        <button id="importJson">从文本导入</button>
+      </div>
+      <p class="hint">JSON 可作为独立关卡文件保存，也可复制其中的 `level` 对象加入 `index.html` 的 `levelDefs`。</p>
+    </div>
+  </aside>
+
+  <script>
+    const canvas = document.getElementById("canvas");
+    const ctx = canvas.getContext("2d");
+    const ui = {
+      levelName: document.getElementById("levelName"),
+      levelW: document.getElementById("levelW"),
+      levelH: document.getElementById("levelH"),
+      levelKind: document.getElementById("levelKind"),
+      combatStage: document.getElementById("combatStage"),
+      enemyType: document.getElementById("enemyType"),
+      chestTier: document.getElementById("chestTier"),
+      snapGrid: document.getElementById("snapGrid"),
+      cursor: document.getElementById("cursor"),
+      zoom: document.getElementById("zoom"),
+      count: document.getElementById("count"),
+      fileState: document.getElementById("fileState"),
+      selectedPanel: document.getElementById("selectedPanel"),
+      objectList: document.getElementById("objectList"),
+      output: document.getElementById("output")
+    };
+
+    const colors = {
+      wall: "#26364a",
+      spawn: "#e9fbff",
+      terminal: "#41f4ff",
+      core: "#ffc857",
+      shop: "#ffc857",
+      chest: { green: "#78ffb7", blue: "#41f4ff", purple: "#b867ff", gold: "#ffc857" },
+      enemy: { drone: "#41f4ff", brute: "#ff3fd0", shield: "#78ffb7", turret: "#ffc857", boss: "#ff4d6d", bossB: "#b867ff" }
+    };
+
+    const state = {
+      tool: "select",
+      scale: 0.36,
+      offsetX: 80,
+      offsetY: 60,
+      objects: [],
+      selectedId: null,
+      dragging: false,
+      panning: false,
+      drawingWall: null,
+      dragStart: null,
+      mouse: { x: 0, y: 0 },
+      nextId: 1
+    };
+
+    const level = {
+      name: "自定义关卡",
+      kind: "combat",
+      w: 2400,
+      h: 1600,
+      combatStage: 2
+    };
+
+    function syncLevelInputs() {
+      level.name = ui.levelName.value.trim() || "自定义关卡";
+      level.w = Math.max(800, Number(ui.levelW.value) || 2400);
+      level.h = Math.max(600, Number(ui.levelH.value) || 1600);
+      level.kind = ui.levelKind.value;
+      level.combatStage = Math.max(1, Number(ui.combatStage.value) || 1);
+    }
+
+    function resize() {
+      const dpr = Math.min(devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(canvas.clientWidth * dpr);
+      canvas.height = Math.floor(canvas.clientHeight * dpr);
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      draw();
+    }
+
+    function worldToScreen(p) {
+      return { x: p.x * state.scale + state.offsetX, y: p.y * state.scale + state.offsetY };
+    }
+
+    function screenToWorld(x, y) {
+      const p = { x: (x - state.offsetX) / state.scale, y: (y - state.offsetY) / state.scale };
+      return snap(p);
+    }
+
+    function snap(p) {
+      if (!ui.snapGrid.checked) return p;
+      const g = 20;
+      return { x: Math.round(p.x / g) * g, y: Math.round(p.y / g) * g };
+    }
+
+    function addObject(obj) {
+      obj.id = state.nextId++;
+      state.objects.push(obj);
+      state.selectedId = obj.id;
+      markDirty();
+      refreshPanels();
+      draw();
+    }
+
+    function selected() {
+      return state.objects.find(o => o.id === state.selectedId) || null;
+    }
+
+    function hitTest(p) {
+      for (let i = state.objects.length - 1; i >= 0; i--) {
+        const o = state.objects[i];
+        if (o.type === "wall") {
+          if (p.x >= o.x && p.x <= o.x + o.w && p.y >= o.y && p.y <= o.y + o.h) return o;
+        } else {
+          const r = objectRadius(o);
+          if (Math.hypot(p.x - o.x, p.y - o.y) <= r + 8) return o;
+        }
+      }
+      return null;
+    }
+
+    function objectRadius(o) {
+      if (o.type === "enemy") return ({ drone: 16, brute: 22, shield: 22, turret: 24, boss: 38, bossB: 34 }[o.enemyType] || 20);
+      if (o.type === "chest") return 24;
+      if (o.type === "shop") return 34;
+      if (o.type === "core") return 22;
+      if (o.type === "terminal") return 28;
+      return 18;
+    }
+
+    function setTool(tool) {
+      state.tool = tool;
+      document.querySelectorAll("[data-tool]").forEach(b => b.classList.toggle("active", b.dataset.tool === tool));
+    }
+
+    function placeObject(p) {
+      if (state.tool === "spawn") {
+        removeType("spawn");
+        addObject({ type: "spawn", x: p.x, y: p.y });
+      } else if (state.tool === "terminal") {
+        removeType("terminal");
+        addObject({ type: "terminal", x: p.x, y: p.y });
+      } else if (state.tool === "core") {
+        removeType("core");
+        addObject({ type: "core", x: p.x, y: p.y, active: false });
+      } else if (state.tool === "shop") {
+        removeType("shop");
+        addObject({ type: "shop", x: p.x, y: p.y });
+      } else if (state.tool === "chest") {
+        addObject({ type: "chest", tier: ui.chestTier.value, x: p.x, y: p.y });
+      } else if (state.tool === "enemy") {
+        addObject({ type: "enemy", enemyType: ui.enemyType.value, x: p.x, y: p.y, patrol: [{ x: p.x, y: p.y }] });
+      }
+    }
+
+    function removeType(type) {
+      state.objects = state.objects.filter(o => o.type !== type);
+    }
+
+    function normalizeRect(a, b) {
+      const x = Math.min(a.x, b.x);
+      const y = Math.min(a.y, b.y);
+      const w = Math.abs(a.x - b.x);
+      const h = Math.abs(a.y - b.y);
+      return { x, y, w, h };
+    }
+
+    function draw() {
+      syncLevelInputs();
+      ctx.clearRect(0, 0, canvas.clientWidth, canvas.clientHeight);
+      drawWorld();
+      for (const o of state.objects) drawObject(o);
+      if (state.drawingWall) drawWallPreview();
+      drawSelection();
+      ui.zoom.textContent = `${Math.round(state.scale * 100)}%`;
+      ui.count.textContent = `${state.objects.length} 对象`;
+    }
+
+    function drawWorld() {
+      const a = worldToScreen({ x: 0, y: 0 });
+      const b = worldToScreen({ x: level.w, y: level.h });
+      ctx.fillStyle = "#101722";
+      ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+      ctx.strokeStyle = "#41f4ff33";
+      ctx.lineWidth = 1;
+      ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+
+      const step = 80;
+      ctx.strokeStyle = "rgba(65,244,255,0.08)";
+      for (let x = 0; x <= level.w; x += step) {
+        const sx = worldToScreen({ x, y: 0 }).x;
+        ctx.beginPath();
+        ctx.moveTo(sx, a.y);
+        ctx.lineTo(sx, b.y);
+        ctx.stroke();
+      }
+      for (let y = 0; y <= level.h; y += step) {
+        const sy = worldToScreen({ x: 0, y }).y;
+        ctx.beginPath();
+        ctx.moveTo(a.x, sy);
+        ctx.lineTo(b.x, sy);
+        ctx.stroke();
+      }
+    }
+
+    function drawObject(o) {
+      const p = worldToScreen(o);
+      ctx.save();
+      if (o.type === "wall") {
+        const s = worldToScreen({ x: o.x, y: o.y });
+        ctx.fillStyle = colors.wall;
+        ctx.strokeStyle = "#41f4ff44";
+        ctx.fillRect(s.x, s.y, o.w * state.scale, o.h * state.scale);
+        ctx.strokeRect(s.x, s.y, o.w * state.scale, o.h * state.scale);
+      } else if (o.type === "spawn") {
+        ctx.fillStyle = colors.spawn;
+        triangle(p.x, p.y, 13, 0);
+      } else if (o.type === "terminal") {
+        ctx.strokeStyle = colors.terminal;
+        ctx.fillStyle = "#0a101a";
+        ctx.lineWidth = 2;
+        ctx.fillRect(p.x - 14, p.y - 11, 28, 22);
+        ctx.strokeRect(p.x - 14, p.y - 11, 28, 22);
+      } else if (o.type === "core") {
+        diamond(p.x, p.y, 13, colors.core);
+      } else if (o.type === "shop") {
+        ctx.fillStyle = "rgba(255,200,87,0.18)";
+        ctx.strokeStyle = colors.shop;
+        ctx.lineWidth = 2;
+        ctx.fillRect(p.x - 17, p.y - 14, 34, 28);
+        ctx.strokeRect(p.x - 17, p.y - 14, 34, 28);
+        ctx.fillStyle = colors.shop;
+        ctx.font = "700 14px Segoe UI";
+        ctx.textAlign = "center";
+        ctx.fillText("$", p.x, p.y + 5);
+      } else if (o.type === "chest") {
+        ctx.fillStyle = colors.chest[o.tier] || colors.chest.green;
+        ctx.globalAlpha = 0.85;
+        ctx.fillRect(p.x - 12, p.y - 9, 24, 18);
+      } else if (o.type === "enemy") {
+        drawEnemyIcon(o, p);
+      }
+      ctx.restore();
+    }
+
+    function drawEnemyIcon(o, p) {
+      const c = colors.enemy[o.enemyType] || "#fff";
+      ctx.fillStyle = c;
+      ctx.strokeStyle = "#e9fbff";
+      ctx.lineWidth = 1;
+      if (o.enemyType === "turret") {
+        ctx.fillRect(p.x - 12, p.y - 12, 24, 24);
+        ctx.strokeRect(p.x - 12, p.y - 12, 24, 24);
+      } else if (o.enemyType === "boss") {
+        polygon(p.x, p.y, 18, 6, c);
+      } else if (o.enemyType === "bossB") {
+        polygon(p.x, p.y, 18, 8, c, Math.PI / 8);
+      } else if (o.enemyType === "brute") {
+        polygon(p.x, p.y, 15, 3, c, Math.PI / 2);
+      } else {
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, 11, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+
+    function drawWallPreview() {
+      const r = normalizeRect(state.drawingWall.start, state.drawingWall.end);
+      const p = worldToScreen(r);
+      ctx.fillStyle = "rgba(65,244,255,0.18)";
+      ctx.strokeStyle = "#41f4ff";
+      ctx.fillRect(p.x, p.y, r.w * state.scale, r.h * state.scale);
+      ctx.strokeRect(p.x, p.y, r.w * state.scale, r.h * state.scale);
+    }
+
+    function drawSelection() {
+      const o = selected();
+      if (!o) return;
+      ctx.save();
+      ctx.strokeStyle = "#ffc857";
+      ctx.lineWidth = 2;
+      if (o.type === "wall") {
+        const p = worldToScreen(o);
+        ctx.strokeRect(p.x - 3, p.y - 3, o.w * state.scale + 6, o.h * state.scale + 6);
+      } else {
+        const p = worldToScreen(o);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, objectRadius(o) * state.scale + 10, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function triangle(x, y, r, a) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(r, 0);
+      ctx.lineTo(-r * 0.75, r * 0.65);
+      ctx.lineTo(-r * 0.75, -r * 0.65);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function diamond(x, y, r, color) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(x, y - r);
+      ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r);
+      ctx.lineTo(x - r, y);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function polygon(x, y, r, n, color, rot = 0) {
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      for (let i = 0; i < n; i++) {
+        const a = rot + i / n * Math.PI * 2;
+        const px = x + Math.cos(a) * r;
+        const py = y + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    function refreshPanels() {
+      const o = selected();
+      ui.selectedPanel.innerHTML = o ? selectedHtml(o) : "未选中对象";
+      ui.objectList.innerHTML = "";
+      for (const obj of state.objects) {
+        const div = document.createElement("button");
+        div.className = "item";
+        div.innerHTML = `<strong>${objectName(obj)}</strong><span>${Math.round(obj.x || 0)}, ${Math.round(obj.y || 0)}</span>`;
+        div.addEventListener("click", () => {
+          state.selectedId = obj.id;
+          refreshPanels();
+          draw();
+        });
+        ui.objectList.appendChild(div);
+      }
+    }
+
+    function selectedHtml(o) {
+      if (o.type === "wall") {
+        return `<div class="grid2"><label>X<input data-edit="x" type="number" value="${o.x}"></label><label>Y<input data-edit="y" type="number" value="${o.y}"></label><label>宽<input data-edit="w" type="number" value="${o.w}"></label><label>高<input data-edit="h" type="number" value="${o.h}"></label></div><button class="danger" id="deleteSelected">删除</button>`;
+      }
+      let extra = "";
+      if (o.type === "enemy") extra = `<label>敌人类型<select data-edit="enemyType">${["drone","brute","shield","turret","boss","bossB"].map(t => `<option value="${t}" ${o.enemyType === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+      if (o.type === "chest") extra = `<label>宝箱类型<select data-edit="tier">${["green","blue","purple","gold"].map(t => `<option value="${t}" ${o.tier === t ? "selected" : ""}>${t}</option>`).join("")}</select></label>`;
+      return `<div class="grid2"><label>X<input data-edit="x" type="number" value="${o.x}"></label><label>Y<input data-edit="y" type="number" value="${o.y}"></label></div>${extra}<button class="danger" id="deleteSelected">删除</button>`;
+    }
+
+    function objectName(o) {
+      if (o.type === "enemy") return `enemy:${o.enemyType}`;
+      if (o.type === "chest") return `chest:${o.tier}`;
+      return o.type;
+    }
+
+    function markDirty() {
+      ui.fileState.textContent = "未保存";
+    }
+
+    function buildLevel() {
+      syncLevelInputs();
+      const spawn = state.objects.find(o => o.type === "spawn") || { x: 150, y: level.h - 150 };
+      const terminal = state.objects.find(o => o.type === "terminal") || spawn;
+      const core = state.objects.find(o => o.type === "core") || { x: level.w - 180, y: 160, active: false };
+      const shop = state.objects.find(o => o.type === "shop");
+      const out = {
+        name: level.name,
+        kind: level.kind,
+        w: level.w,
+        h: level.h,
+        combatStage: level.combatStage,
+        playerStart: { x: Math.round(spawn.x), y: Math.round(spawn.y) },
+        terminal: { x: Math.round(terminal.x), y: Math.round(terminal.y) },
+        core: { x: Math.round(core.x), y: Math.round(core.y), active: level.kind === "shop" ? true : !!core.active },
+        walls: state.objects.filter(o => o.type === "wall").map(o => ({ x: Math.round(o.x), y: Math.round(o.y), w: Math.round(o.w), h: Math.round(o.h) })),
+        enemies: state.objects.filter(o => o.type === "enemy").map(o => ({ type: o.enemyType, patrol: (o.patrol && o.patrol.length ? o.patrol : [{ x: o.x, y: o.y }]).map(p => ({ x: Math.round(p.x), y: Math.round(p.y) })) })),
+        chests: state.objects.filter(o => o.type === "chest").map(o => ({ x: Math.round(o.x), y: Math.round(o.y), r: 24, tier: o.tier, label: `${o.tier} chest` })),
+        cover: 0
+      };
+      if (shop) out.shop = { x: Math.round(shop.x), y: Math.round(shop.y) };
+      return out;
+    }
+
+    function exportData() {
+      const levelData = buildLevel();
+      const payload = {
+        schema: "cyber-dungeon-level-v1",
+        generatedBy: "level_editor.html",
+        level: levelData
+      };
+      ui.output.value = JSON.stringify(payload, null, 2);
+      ui.fileState.textContent = "已生成导出数据";
+      return payload;
+    }
+
+    function importData() {
+      try {
+        const payload = JSON.parse(ui.output.value);
+        const data = payload.level || payload;
+        ui.levelName.value = data.name || "导入关卡";
+        ui.levelW.value = data.w || 2400;
+        ui.levelH.value = data.h || 1600;
+        ui.levelKind.value = data.kind || "combat";
+        ui.combatStage.value = data.combatStage || 1;
+        state.objects = [];
+        state.nextId = 1;
+        if (data.playerStart) addObjectSilent({ type: "spawn", x: data.playerStart.x, y: data.playerStart.y });
+        if (data.terminal) addObjectSilent({ type: "terminal", x: data.terminal.x, y: data.terminal.y });
+        if (data.core) addObjectSilent({ type: "core", x: data.core.x, y: data.core.y, active: !!data.core.active });
+        if (data.shop) addObjectSilent({ type: "shop", x: data.shop.x, y: data.shop.y });
+        for (const w of data.walls || []) addObjectSilent({ type: "wall", x: w.x, y: w.y, w: w.w, h: w.h });
+        for (const e of data.enemies || []) addObjectSilent({ type: "enemy", enemyType: e.type || "drone", x: e.patrol?.[0]?.x || 0, y: e.patrol?.[0]?.y || 0, patrol: e.patrol || [] });
+        for (const c of data.chests || []) addObjectSilent({ type: "chest", tier: c.tier || "green", x: c.x, y: c.y });
+        state.selectedId = null;
+        refreshPanels();
+        fitView();
+        ui.fileState.textContent = "已导入";
+      } catch (err) {
+        alert("导入失败：JSON 格式不正确");
+      }
+    }
+
+    function addObjectSilent(obj) {
+      obj.id = state.nextId++;
+      state.objects.push(obj);
+    }
+
+    function copySnippet() {
+      const levelData = buildLevel();
+      ui.output.value = JSON.stringify(levelData, null, 2);
+      navigator.clipboard?.writeText(ui.output.value);
+      ui.fileState.textContent = "已复制关卡对象";
+    }
+
+    function downloadJson() {
+      const payload = exportData();
+      const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${level.name || "custom-level"}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      ui.fileState.textContent = "已下载";
+    }
+
+    function fitView() {
+      syncLevelInputs();
+      const padding = 70;
+      const sx = (canvas.clientWidth - padding * 2) / level.w;
+      const sy = (canvas.clientHeight - padding * 2) / level.h;
+      state.scale = Math.max(0.08, Math.min(sx, sy));
+      state.offsetX = (canvas.clientWidth - level.w * state.scale) / 2;
+      state.offsetY = (canvas.clientHeight - level.h * state.scale) / 2;
+      draw();
+    }
+
+    document.querySelectorAll("[data-tool]").forEach(btn => btn.addEventListener("click", () => setTool(btn.dataset.tool)));
+    ["levelName","levelW","levelH","levelKind","combatStage"].forEach(id => document.getElementById(id).addEventListener("input", () => { markDirty(); draw(); }));
+    document.getElementById("fitView").addEventListener("click", fitView);
+    document.getElementById("exportJson").addEventListener("click", exportData);
+    document.getElementById("copySnippet").addEventListener("click", copySnippet);
+    document.getElementById("downloadJson").addEventListener("click", downloadJson);
+    document.getElementById("importJson").addEventListener("click", importData);
+    document.getElementById("clearAll").addEventListener("click", () => {
+      if (!confirm("确定清空当前关卡吗？")) return;
+      state.objects = [];
+      state.selectedId = null;
+      refreshPanels();
+      markDirty();
+      draw();
+    });
+
+    ui.selectedPanel.addEventListener("input", e => {
+      const o = selected();
+      const key = e.target.dataset.edit;
+      if (!o || !key) return;
+      if (key === "enemyType" || key === "tier") o[key] = e.target.value;
+      else o[key] = Number(e.target.value) || 0;
+      markDirty();
+      refreshPanels();
+      draw();
+    });
+    ui.selectedPanel.addEventListener("click", e => {
+      if (e.target.id !== "deleteSelected") return;
+      state.objects = state.objects.filter(o => o.id !== state.selectedId);
+      state.selectedId = null;
+      refreshPanels();
+      markDirty();
+      draw();
+    });
+
+    canvas.addEventListener("contextmenu", e => e.preventDefault());
+    canvas.addEventListener("mousedown", e => {
+      const rect = canvas.getBoundingClientRect();
+      const p = screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+      if (e.button === 1) {
+        e.preventDefault();
+        state.panning = true;
+        state.dragStart = { x: e.clientX, y: e.clientY, ox: state.offsetX, oy: state.offsetY };
+        canvas.style.cursor = "grabbing";
+        return;
+      }
+      if (e.button !== 0) return;
+      if (state.tool === "wall") {
+        state.drawingWall = { start: p, end: p };
+        return;
+      }
+      if (state.tool === "select") {
+        const hit = hitTest(p);
+        state.selectedId = hit ? hit.id : null;
+        state.dragging = !!hit;
+        state.dragStart = hit ? { x: p.x, y: p.y, ox: hit.x || 0, oy: hit.y || 0 } : null;
+        refreshPanels();
+        draw();
+        return;
+      }
+      placeObject(p);
+    });
+
+    window.addEventListener("mousemove", e => {
+      const rect = canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const p = screenToWorld(sx, sy);
+      state.mouse = p;
+      ui.cursor.textContent = `x: ${Math.round(p.x)} y: ${Math.round(p.y)}`;
+      if (state.panning && state.dragStart) {
+        state.offsetX = state.dragStart.ox + e.clientX - state.dragStart.x;
+        state.offsetY = state.dragStart.oy + e.clientY - state.dragStart.y;
+        draw();
+      }
+      if (state.drawingWall) {
+        state.drawingWall.end = p;
+        draw();
+      }
+      if (state.dragging && state.dragStart) {
+        const o = selected();
+        if (o) {
+          o.x = state.dragStart.ox + p.x - state.dragStart.x;
+          o.y = state.dragStart.oy + p.y - state.dragStart.y;
+          if (o.type === "enemy") o.patrol = [{ x: o.x, y: o.y }];
+          markDirty();
+          refreshPanels();
+          draw();
+        }
+      }
+    });
+
+    window.addEventListener("mouseup", () => {
+      if (state.drawingWall) {
+        const r = normalizeRect(state.drawingWall.start, state.drawingWall.end);
+        if (r.w >= 20 && r.h >= 20) addObject({ type: "wall", x: r.x, y: r.y, w: r.w, h: r.h });
+        state.drawingWall = null;
+      }
+      state.dragging = false;
+      state.panning = false;
+      canvas.style.cursor = "crosshair";
+    });
+
+    canvas.addEventListener("wheel", e => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const before = screenToWorld(mx, my);
+      const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      state.scale = Math.max(0.06, Math.min(2.5, state.scale * factor));
+      const after = worldToScreen(before);
+      state.offsetX += mx - after.x;
+      state.offsetY += my - after.y;
+      draw();
+    }, { passive: false });
+
+    window.addEventListener("keydown", e => {
+      if (e.key === "Delete" && state.selectedId) {
+        state.objects = state.objects.filter(o => o.id !== state.selectedId);
+        state.selectedId = null;
+        refreshPanels();
+        markDirty();
+        draw();
+      }
+    });
+
+    function seedDefault() {
+      addObjectSilent({ type: "spawn", x: 180, y: 1420 });
+      addObjectSilent({ type: "terminal", x: 180, y: 1420 });
+      addObjectSilent({ type: "core", x: 2100, y: 160, active: false });
+      addObjectSilent({ type: "enemy", enemyType: "drone", x: 1300, y: 520, patrol: [{ x: 1300, y: 520 }] });
+      addObjectSilent({ type: "enemy", enemyType: "boss", x: 1980, y: 360, patrol: [{ x: 1980, y: 360 }] });
+      addObjectSilent({ type: "chest", tier: "green", x: 520, y: 1200 });
+    }
+
+    seedDefault();
+    refreshPanels();
+    addEventListener("resize", resize);
+    resize();
+    fitView();
+  </script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# WorkBuddy
+.workbuddy/
+
+# Node (if any tooling added later)
+node_modules/
+package-lock.json
+
+# Temp
+*.tmp
+*.bak
